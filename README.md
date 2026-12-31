@@ -336,6 +336,8 @@ data_text/
 ### **Evaluation Errors**
 - **Problem**: RAGAS evaluation fails
 - **Solution**: Ensure all dependencies are installed and contexts are properly formatted
+- **Problem**: Retrieval fails with "Could not build embedding function openai from config"
+- **Solution**: Update `rag_client.py`; it now attaches the OpenAI query embedding function itself using the key from the sidebar, so it no longer depends on which env var name was saved when the collection was built
 
 ## 📈 Success Metrics
 
@@ -379,9 +381,14 @@ Set as constants at the top of `rag_client.py`:
 The collection is opened with the embedding function it was created with (rebuilt by ChromaDB from the collection's persisted config), so queries need `CHROMA_OPENAI_API_KEY` set; `chat.py` sets it from the API key you enter.
 
 ### **Evaluation System**
-- Metric selection and weighting
-- Evaluation frequency settings
-- Display preferences
+Set in `ragas_evaluator.py` and the chat sidebar:
+- Metric selection and weighting - reference-free RAGAS metrics, unweighted, since the chat has no ground-truth answer: `answer_relevancy` (always), plus `faithfulness` and `llm_context_precision_without_reference` when documents were retrieved. The evaluator uses `EVALUATOR_LLM_MODEL` (`gpt-4.1-mini`, temperature 0) and `EVALUATOR_EMBEDDING_MODEL` (`text-embedding-3-small`)
+- Evaluation frequency settings - every response is evaluated while "Enable RAGAS Evaluation" is checked in the sidebar; each evaluation makes several OpenAI calls and adds roughly 5-15 seconds per answer
+- Display preferences - scores appear in the sidebar from 0 to 1. Metrics that produce no score (NaN) are omitted rather than shown, and API failures appear as "Evaluation failed: ..."
+
+The evaluator reads the API key from `CHROMA_OPENAI_API_KEY` (set by `chat.py` from the sidebar) or `OPENAI_API_KEY`. A correct "I don't know" answer scores 0.0 on all three metrics, which is how RAGAS scores refusals rather than an error. `faithfulness` only counts claims supported by the chunks retrieved for that question, so a correct fact found elsewhere in the corpus can still lower it.
+
+Sample questions, expected and actual responses, and RAGAS scores from manual testing are recorded in `evaluation_dataset.txt`.
 
 ## 🏆 Extension Opportunities
 
