@@ -350,10 +350,14 @@ Your implementation is successful when:
 ## 🔧 Configuration Options
 
 ### **Embedding Pipeline**
-- Chunk size and overlap settings
-- Batch processing parameters
-- Update modes for existing documents
-- Embedding model selection
+Set via `embedding_pipeline.py` command-line flags:
+- Chunk size and overlap settings - `--chunk-size` (default `500`) and `--chunk-overlap` (default `100`); overlap must be smaller than the chunk size. Chunks break after the last sentence ending, else the last line break, in the second half of each window, and carry `chunk_index` / `total_chunks` metadata
+- Batch processing parameters - `--batch-size` (default `50`): chunks embedded in one OpenAI request and written per ChromaDB batch, so a full run is a few hundred API calls rather than one per chunk
+- Update modes for existing documents - `--update-mode`: `skip` (default; existing chunks are not re-embedded, so re-runs make no API calls), `update` (re-embed existing chunks), or `replace` (delete a file's chunks, then re-add, which also removes chunks left over when a file shrinks)
+- Embedding model selection - `--embedding-model` (default `text-embedding-3-small`)
+- Data location - `--data-path` must point at the folder containing `apollo11/`, `apollo13/`, and `challenger/`; for this project that is `./data_text` (the default `.` finds no files and logs a warning)
+
+Document IDs are stable (`<mission>_<source>_chunk_0001`), so re-runs and updates target the same chunks. A file that fails, including a failed embedding request, is logged and counted under `Errors` while the rest continue. The key from `--openai-key` is exported as `CHROMA_OPENAI_API_KEY` for the run so ChromaDB persists the OpenAI embedding function (by env var name, never the key) with the collection; the pipeline stops with an error if a collection's stored embedding function is not OpenAI, since `rag_client.py` could not query it compatibly.
 
 ### **LLM Client**
 Set as constants at the top of `llm_client.py`:
