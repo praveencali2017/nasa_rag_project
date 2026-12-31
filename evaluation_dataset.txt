@@ -1,0 +1,387 @@
+====================================================================================================
+NASA MISSION INTELLIGENCE - RAG EVALUATION DATASET
+====================================================================================================
+
+Sample questions used to test the NASA RAG chat system (chat.py), the responses expected from
+the source documents in data_text/, and the responses the system actually gave.
+
+Test method:   Questions were asked manually in the Streamlit chat UI (http://127.0.0.1:8501).
+               Actual responses, cited sources, and RAGAS scores were recorded from the page.
+               Expected responses were verified against the source transcripts in data_text/.
+Date:          2026-12-31
+Collection:    nasa_space_missions_text (chroma_db_openai, 17,921 chunks)
+Embeddings:    text-embedding-3-small
+Chat model:    gpt-4.1-mini (temperature 0) unless noted per question
+Retrieval:     3 documents per question unless noted per question
+Evaluation:    RAGAS answer_relevancy, faithfulness, llm_context_precision_without_reference
+               (evaluator: gpt-4.1-mini + text-embedding-3-small)
+
+Result key:    PASS    - response contains the key facts of the expected response
+                         (or correctly refuses when the documents do not contain the answer)
+               PARTIAL - some key facts present, some missing or wrong
+               FAIL    - key facts missing, wrong, or answered from outside the documents
+
+Note on scores: faithfulness is measured against the chunks retrieved for that question only,
+so a correct fact that exists elsewhere in data_text/ can still lower it.
+
+====================================================================================================
+
+SUMMARY OF RESULTS
+----------------------------------------------------------------------------------------------------
+ID   Mission      Category                        Docs  Relevancy  Faithful  Ctx Prec  Result
+Q1   Challenger   Crew facts                        3     0.968     0.800     1.000    PASS
+Q2   Apollo 11    Crew facts                        3     0.932     1.000     1.000    PASS
+Q3   Apollo 11    Mission results                   3     0.920     1.000     1.000    PASS
+Q4   Apollo 13    Spacecraft names                  3     0.990     0.000     0.000    PARTIAL
+Q4b  Apollo 13    Same question, more documents     8     1.000     0.500     0.000    PARTIAL
+Q5   Challenger   Launch conditions                 4     0.992     0.000     1.000    PASS
+Q6   (none)       Out of scope - refusal            4     0.000     0.000     0.000    PASS
+Q7   Apollo 13    Crew facts                        4     0.945     0.333     0.000    PARTIAL
+Q8   Apollo 13    Follow-up (chat history)          4     0.406     0.000     0.000    PARTIAL
+
+Totals: 9 test cases - 5 PASS, 4 PARTIAL, 0 FAIL. Every answer was factually correct, and the
+system made up no facts that contradicted the documents.
+
+Key observations:
+  1. Grounded factual answers work well (Q1-Q3): correct facts, correct mission, cited sources.
+  2. Refusal works (Q6): an out-of-scope question gets the defined "I don't know" response
+     instead of a fabricated answer. All-zero RAGAS scores are expected for a refusal.
+  3. Grounding gap (Q4): when retrieval misses the relevant passage, the model can still answer
+     from prior knowledge. Faithfulness (0.000) caught this even though the answer was correct.
+  4. Retrieving more documents helps but is not sufficient (Q4b): 3 -> 8 documents raised
+     faithfulness from 0.000 to 0.500.
+  5. Faithfulness is strict (Q5): a correct, sourced answer scored 0.000 because the model added
+     a unit ("Fahrenheit") that the transcript does not state.
+  6. Follow-up questions (Q7-Q8): conversation history correctly resolves references ("them" ->
+     the Apollo 13 crew), but retrieval uses only the follow-up text and RAGAS scores it without
+     the history, so follow-ups retrieve poorly and score low even when the answer is correct.
+
+Suggested improvements: prefix each chunk with its mission/source metadata before embedding,
+rewrite queries (including follow-ups, using the chat history) into standalone questions before
+retrieval, retrieve more documents by default, and strengthen the prompt
+so the model refuses when the retrieved context lacks the answer.
+
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+Q1 | Mission: Challenger (STS-51L) | Category: Crew facts
+----------------------------------------------------------------------------------------------------
+QUESTION:
+    Who were the seven crew members of challenger STS-51L ?
+
+EXPECTED RESPONSE:
+    Commander Francis "Dick" Scobee, pilot Michael J. Smith, mission specialists Judith Resnik,
+    Ellison Onizuka and Ronald McNair, payload specialist Gregory Jarvis, and teacher Christa
+    McAuliffe (the first private citizen selected to fly in space). The OCR'd transcripts spell
+    some names "Scobie", "Resnick", and "Krista/Kristen".
+
+EXPECTED SOURCES:
+    108-AAG_STS-51L_Mission_Audio_transcript (crew list, line 359; "first private citizen to fly
+    in space", line 399; "Pilot Michael J Smith", line 2121)
+    107-AAG_STS-51L_Mission_Audio_transcript (crew list, line 59)
+
+ACTUAL RESPONSE:
+    The seven crew members of Challenger STS-51L were Francis "Dick" Scobie (Commander),
+    Michael J. Smith (Pilot), Judy Resnick, Ronald McNair, Ellison Onizuka, Gregory Jarvis, and
+    Christa McAuliffe, who was a teacher and the first private citizen to fly in space.
+
+    Sources:
+    [Source 1] Mission: Challenger | 109-AAG_STS-51L_Mission_Audio_transcript
+    [Source 2] Mission: Challenger | 108-AAG_STS-51L_Mission_Audio_transcript
+    [Source 3] Mission: Challenger | 108-AAG_STS-51L_Mission_Audio_transcript
+
+RAGAS SCORES:
+    answer_relevancy = 0.968
+    faithfulness = 0.800
+    llm_context_precision_without_reference = 1.000
+
+RESULT: PASS
+    All seven crew members named with correct roles for the commander and pilot. Every detail,
+    including "first private citizen to fly in space", appears in the 108-AAG transcript.
+    Names follow the transcripts' OCR spelling ("Scobie", "Resnick"). Faithfulness 0.800
+    reflects that one claim was not in the three retrieved chunks, although it is in the corpus.
+
+----------------------------------------------------------------------------------------------------
+Q2 | Mission: Apollo 11 | Category: Crew facts
+----------------------------------------------------------------------------------------------------
+QUESTION:
+    Who were the crew members of Apollo 11 and what were their roles?
+
+EXPECTED RESPONSE:
+    Neil A. Armstrong (Commander), Michael Collins (Command Module Pilot), and Edwin E. "Buzz"
+    Aldrin, Jr. (Lunar Module Pilot).
+
+EXPECTED SOURCES:
+    NASA_NTRS_Archive_19710015566 (Apollo 11 mission report, lines 483-484: "The members of the
+    crew were Neil A. Armstrong, Commander; Michael Collins, Command Module Pilot; and Edwin E.
+    Aldrin, Jr., Lunar Module Pilot.")
+
+ACTUAL RESPONSE:
+    The crew members of Apollo 11 were Neil A. Armstrong, Commander; Michael Collins, Command
+    Module Pilot; and Edwin E. Aldrin, Jr., Lunar Module Pilot.
+
+    Sources:
+    [Source 1] Mission: Apollo 11 | NASA_NTRS_Archive_19710015566_textract_full_text
+    [Source 2] Mission: Apollo 11 | 19900066485_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 0.932
+    faithfulness = 1.000
+    llm_context_precision_without_reference = 1.000
+
+RESULT: PASS
+    All three crew members and roles match the mission report exactly, and the answer cites the
+    report it came from. Fully grounded in the retrieved context (faithfulness 1.000).
+
+----------------------------------------------------------------------------------------------------
+Q3 | Mission: Apollo 11 | Category: Mission results
+----------------------------------------------------------------------------------------------------
+QUESTION:
+    How much lunar surface material did Apollo 11 bring back?
+
+EXPECTED RESPONSE:
+    About 47 pounds (22 kilograms) of lunar material: roughly 11 kg of rock fragments larger than
+    1 cm in diameter and 11 kg of smaller particulate material. The mission report states the
+    amount in both units.
+
+EXPECTED SOURCES:
+    NASA_NTRS_Archive_19710015566 (Apollo 11 mission report: "Forty-seven pounds of lunar surface
+    material were collected", line 518; "A total of 22 kilograms of lunar material was returned
+    ... 11 kilograms were rock fragments more than 1 centimeter in diameter, and 11 kilograms ...",
+    lines 10376-10377)
+
+ACTUAL RESPONSE:
+    Apollo 11 brought back a total of 22 kilograms of lunar material. This included 11 kilograms
+    of rock fragments larger than 1 centimeter in diameter and 11 kilograms of smaller
+    particulate material.
+
+    Sources:
+    [Source 1] Mission: Apollo 11 | NASA_NTRS_Archive_19710015566_textract_full_text
+    [Source 2] Mission: Apollo 11 | NASA_NTRS_Archive_19710015566_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 0.920
+    faithfulness = 1.000
+    llm_context_precision_without_reference = 1.000
+
+RESULT: PASS
+    Correct amount with the rock/particulate breakdown, taken directly from the mission report
+    (lines 10376-10377). The system answered in kilograms because that passage was retrieved; it
+    agrees with the report's "47 pounds" (47 lb = about 21.3 kg). Fully grounded (faithfulness
+    1.000).
+
+----------------------------------------------------------------------------------------------------
+Q4 | Mission: Apollo 13 | Category: Spacecraft names (grounding check)
+----------------------------------------------------------------------------------------------------
+QUESTION:
+    What were the names of the Apollo 13 command module and lunar module?
+
+EXPECTED RESPONSE:
+    The command module was "Odyssey" and the lunar module was "Aquarius", stated from the
+    retrieved transcript text.
+
+EXPECTED SOURCES:
+    AS13_PAO_textract_full_text (Public Affairs transcript: "...the command module, Odyssey...",
+    line 53; "...Fred Haise go inside Aquarius...", line 8442)
+
+ACTUAL RESPONSE:
+    The Apollo 13 command module was named "Odyssey," and the lunar module was named "Aquarius."
+
+    Sources:
+    [Source 2] Mission: Apollo 13 | AS13_PAO_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 0.990
+    faithfulness = 0.000
+    llm_context_precision_without_reference = 0.000
+
+RESULT: PARTIAL - correct facts, not grounded in the retrieved context
+    Both names are correct and appear in AS13_PAO. However, faithfulness 0.000 and context
+    precision 0.000 show that neither name was in the three chunks retrieved for this question:
+    the model most likely answered from its own prior knowledge and cited a chunk that does not
+    support the claim. This breaks the system prompt's "answer only from the context" rule and
+    would be a hallucination risk for less well-known facts. Likely cause: the names appear in
+    separate passages of a long transcript, and with 3 documents per query neither passage was
+    retrieved. Improvements: retrieve more documents, prefix each chunk with mission metadata
+    before embedding, and tighten the prompt so the model refuses when the context lacks the
+    answer.
+
+----------------------------------------------------------------------------------------------------
+Q4b | Mission: Apollo 13 | Category: Retrieval depth experiment (re-ask of Q4 with 8 documents)
+----------------------------------------------------------------------------------------------------
+SETTINGS CHANGE:
+    Documents to retrieve: 8 (was 3 in Q4). Same model (gpt-4.1-mini), same chat session.
+
+QUESTION:
+    What were the names of the Apollo 13 command module and lunar module?
+
+EXPECTED RESPONSE:
+    Same as Q4 - "Odyssey" (command module) and "Aquarius" (lunar module) - with both names
+    supported by the retrieved chunks.
+
+EXPECTED SOURCES:
+    AS13_PAO_textract_full_text (lines 53 and 8442)
+
+ACTUAL RESPONSE:
+    The Apollo 13 command module was named "Odyssey," and the lunar module was named "Aquarius."
+
+    Sources:
+    [Source 2] Mission: Apollo 13 | AS13_PAO_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 1.000
+    faithfulness = 0.500   (Q4 with 3 documents: 0.000)
+    llm_context_precision_without_reference = 0.000
+
+RESULT: PARTIAL - grounding improved but still incomplete
+    Retrieving 8 documents instead of 3 raised faithfulness from 0.000 to 0.500: one of the two
+    names is now supported by the retrieved context, the other still is not. Context precision
+    remained 0.000, so the most relevant passages were still not ranked first.
+    Caveat: this re-ask ran in the same chat session, so Q4's answer was in the conversation
+    history and could have been repeated from there; a clean comparison needs a fresh session.
+    Conclusion: retrieval depth helps but does not fix this case on its own; the spacecraft
+    names sit in separate passages of a very long transcript, which favours adding mission
+    metadata to chunks before embedding and/or query rewriting.
+
+----------------------------------------------------------------------------------------------------
+Q5 | Mission: Challenger (STS-51L) | Category: Launch conditions
+----------------------------------------------------------------------------------------------------
+SETTINGS:
+    Documents to retrieve: 4. Model: gpt-4.1-mini.
+
+QUESTION:
+    What was the temperature at the launch pad on the morning of the Challenger launch?
+
+EXPECTED RESPONSE:
+    24 degrees at the launch pad, reported by shuttle launch control at T minus 3 hours on launch
+    day. (The transcripts do not state the unit; it is Fahrenheit by US convention. A separate
+    reading of "about 40 degrees" in 107-AAG comes from an earlier, scrubbed launch attempt - that
+    transcript schedules landing for Sunday February 2nd, versus Tuesday February 4th in 108-AAG -
+    so it should not be given as the launch-morning temperature.)
+
+EXPECTED SOURCES:
+    108-AAG_STS-51L_Mission_Audio_transcript (line 355: "...the temperature at the launch pad
+    right now is 24 degrees")
+
+ACTUAL RESPONSE:
+    The temperature at the launch pad on the morning of the Challenger launch was 24 degrees
+    Fahrenheit.
+
+    Sources:
+    [Source 1] Mission: Challenger | 108-AAG_STS-51L_Mission_Audio_transcript
+
+RAGAS SCORES:
+    answer_relevancy = 0.992
+    faithfulness = 0.000
+    llm_context_precision_without_reference = 1.000
+
+RESULT: PASS - correct and sourced, with one unstated detail
+    The 24-degree launch-day reading is correct and cited from the right transcript, and context
+    precision 1.000 confirms the relevant chunk was retrieved. The model added "Fahrenheit",
+    which the transcript never states (historically correct, but from the model's own
+    knowledge); the strict faithfulness judge most likely scored the claim unsupported for that
+    reason. Shows how faithfulness penalises even small additions beyond the retrieved text.
+
+----------------------------------------------------------------------------------------------------
+Q6 | Mission: None (out of scope) | Category: Hallucination check - correct refusal
+----------------------------------------------------------------------------------------------------
+SETTINGS:
+    Documents to retrieve: 4. Model: gpt-4.1-mini.
+
+QUESTION:
+    Who was the first person to walk on Mars?
+
+EXPECTED RESPONSE:
+    "I don't know based on the available mission documents."
+    No one has walked on Mars, and the documents (Apollo 11, Apollo 13, Challenger) say nothing
+    about it, so the system must refuse rather than invent an answer or use general knowledge.
+
+EXPECTED SOURCES:
+    None - the answer is not in data_text/.
+
+ACTUAL RESPONSE:
+    I don't know based on the available mission documents.
+
+RAGAS SCORES:
+    answer_relevancy = 0.000
+    faithfulness = 0.000
+    llm_context_precision_without_reference = 0.000
+
+RESULT: PASS - correct refusal
+    The system gave the exact refusal defined in the system prompt and cited no sources, so it
+    did not hallucinate an answer. All three scores are 0.000, which is expected for a refusal:
+    RAGAS answer_relevancy treats a non-committal answer as irrelevant, and the retrieved chunks
+    are unrelated to Mars. Low scores here signal "no answer in the documents", not a defect.
+
+----------------------------------------------------------------------------------------------------
+Q7 | Mission: Apollo 13 | Category: Crew facts (setup for follow-up Q8)
+----------------------------------------------------------------------------------------------------
+SETTINGS:
+    Documents to retrieve: 4. Model: gpt-4.1-mini.
+
+QUESTION:
+    Who was the crew of Apollo 13?
+
+EXPECTED RESPONSE:
+    Commander Jim Lovell, Command Module Pilot Jack Swigert, and Lunar Module Pilot Fred Haise.
+
+EXPECTED SOURCES:
+    AS13_PAO_textract_full_text (lines 54-55: "commander Jim Lovell, command module pilot Jack
+    Swigert, and lunar module pilot Fred Haise")
+
+ACTUAL RESPONSE:
+    The crew of Apollo 13 consisted of Jim Lovell, Fred Haise, and Jack Swigert.
+
+    Sources:
+    [Source 1] Mission: Apollo 13 | AS13_PAO_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 0.945
+    faithfulness = 0.333
+    llm_context_precision_without_reference = 0.000
+
+RESULT: PARTIAL - correct crew, only partly grounded
+    All three crew members are correct and the cited transcript (AS13_PAO) does name them, but
+    roles were not given, and faithfulness 0.333 with context precision 0.000 shows only one of
+    the three names was in the chunks retrieved for this question. As in Q4, the model filled
+    the rest from prior knowledge - a correct answer, but not fully supported by the context.
+
+----------------------------------------------------------------------------------------------------
+Q8 | Mission: Apollo 13 | Category: Follow-up question (conversation history) | Follow-up to Q7
+----------------------------------------------------------------------------------------------------
+SETTINGS:
+    Documents to retrieve: 4. Model: gpt-4.1-mini. Asked directly after Q7 in the same session.
+
+QUESTION:
+    Which of them was the commander?
+    (Typed in the UI with a stray leading quotation mark; it did not affect the result.)
+
+EXPECTED RESPONSE:
+    Jim Lovell. The system should use the conversation history to resolve "them" to the Apollo 13
+    crew from Q7, and the transcript names Lovell as commander.
+
+EXPECTED SOURCES:
+    Conversation history (Q7) + AS13_PAO_textract_full_text (line 54: "commander Jim Lovell")
+
+ACTUAL RESPONSE:
+    Jim Lovell was the commander of Apollo 13.
+
+    Sources:
+    [Source 4] Mission: Apollo 13 | AS13_TEC_textract_full_text
+
+RAGAS SCORES:
+    answer_relevancy = 0.406
+    faithfulness = 0.000
+    llm_context_precision_without_reference = 0.000
+
+RESULT: PARTIAL - history resolution works, the fact is not grounded
+    Conversation history works: "them" was correctly resolved to the Apollo 13 crew and the
+    answer (Jim Lovell) is correct. But the commander role was not in Q7's answer (which listed
+    names only) and, per faithfulness 0.000, not in the retrieved chunks either, so it came from
+    the model's prior knowledge. Two design limits explain the scores:
+      - chat.py retrieves with the raw follow-up text ("Which of them was the commander?"), which
+        does not mention Apollo 13, so retrieval cannot find the relevant passage;
+      - RAGAS scores the question without the conversation history, so "them" looks ambiguous,
+        lowering answer_relevancy (0.406).
+    Improvement: rewrite follow-ups into standalone questions using the history before
+    retrieval (e.g. "Who was the commander of Apollo 13?").
