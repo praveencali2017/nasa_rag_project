@@ -1,9 +1,12 @@
+import os
+import warnings
 from pathlib import Path
 from typing import Any
 
 import chromadb
 from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings
+from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
 
 # Every client in this process must share identical settings: Chroma refuses to open
 # the same path twice with different settings.
@@ -13,6 +16,8 @@ NO_MISSION_FILTER_VALUES = {"", "all", "all missions"}
 # Caps how much of a single chunk reaches the LLM prompt.
 MAX_DOCUMENT_CHARS = 2000
 ERROR_PREVIEW_CHARS = 50
+# chat.py stores the key typed into the sidebar here; OPENAI_API_KEY is only its default.
+API_KEY_ENV_VARS = ("CHROMA_OPENAI_API_KEY", "OPENAI_API_KEY")
 
 
 def discover_chroma_backends() -> dict[str, dict[str, Any]]:
@@ -90,9 +95,24 @@ def initialize_rag_system(
     # TODO: Create a chomadb persistentclient
     client = chromadb.PersistentClient(path=chroma_dir, settings=CHROMA_SETTINGS)
     # TODO: Return the collection with the collection_name
-    # No embedding function is passed: Chroma rebuilds the one the collection was created
-    # with from its persisted config, so queries are embedded with the same model.
-    collection = client.get_collection(name=collection_name)
+    stored_collection = client.get_collection(name=collection_name)
+    # Attach the query embedding function explicitly rather than letting Chroma rebuild it
+    # from the persisted env var *name*: that name depends on the build environment
+    # (Chroma prefers OPENAI_API_KEY when set), while chat.py provides the key as
+    # CHROMA_OPENAI_API_KEY. Chroma accepts any function here, so the model must come
+    # from the collection's own config to match the document embeddings.
+    with warnings.catch_warnings():
+        # Not persisting the key is exactly what we want for a query-only function.
+        warnings.filterwarnings(
+            "ignore", message="Direct api_key configuration will not be persisted"
+        )
+        query_embedding_function = OpenAIEmbeddingFunction(
+            api_key=_openai_api_key(),
+            model_name=_stored_openai_model(stored_collection),
+        )
+    collection = client.get_collection(
+        name=collection_name, embedding_function=query_embedding_function
+    )
     return collection, True, None
 
 
@@ -184,3 +204,26 @@ def _truncate(text: str, max_chars: int) -> str:
     if len(text) <= max_chars:
         return text
     return text[:max_chars].rstrip() + " ... [truncated]"
+
+
+def _openai_api_key() -> str:
+    """Return the OpenAI key chat.py made available, preferring the one typed in the sidebar."""
+    for env_var in API_KEY_ENV_VARS:
+        if api_key := os.getenv(env_var):
+            return api_key
+    raise RuntimeError(
+        f"No OpenAI API key for query embeddings: set one of {', '.join(API_KEY_ENV_VARS)}"
+    )
+
+
+def _stored_openai_model(collection: Collection) -> str:
+    """Return the OpenAI embedding model the collection was built with, or raise if it wasn't."""
+    embedding_function = (collection.configuration_json or {}).get(
+        "embedding_function"
+    ) or {}
+    if embedding_function.get("name") != "openai":
+        raise RuntimeError(
+            f"Collection '{collection.name}' was not built with OpenAI embeddings "
+            f"(stored config: {embedding_function}); rebuild it with embedding_pipeline.py"
+        )
+    return embedding_function["config"]["model_name"]
