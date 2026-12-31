@@ -356,15 +356,23 @@ Your implementation is successful when:
 - Embedding model selection
 
 ### **LLM Client**
-- Model selection (gpt-4.1-mini, gpt-4.1, gpt-4o)
-- Temperature and creativity settings
-- Maximum token limits
-- Conversation history length
+Set as constants at the top of `llm_client.py`:
+- Model selection (gpt-4.1-mini, gpt-4.1, gpt-4o) - chosen in the chat sidebar
+- Temperature and creativity settings - `TEMPERATURE` (default `0`, for reproducible grounded answers)
+- Maximum token limits - `MAX_COMPLETION_TOKENS` (default `500`)
+- Conversation history length - `MAX_HISTORY_MESSAGES` (default `10`; only the most recent turns are sent)
+
+The system prompt, retrieved context, and chat history are sent as separate messages. Context is wrapped in a `<context>` block that the model treats as reference data only; when it holds no answer, the model replies "I don't know based on the available mission documents."
 
 ### **RAG System**
-- Number of documents to retrieve
-- Mission-specific filtering options
-- Similarity thresholds
+Set as constants at the top of `rag_client.py`:
+- Number of documents to retrieve - "Documents to retrieve" slider in the chat sidebar (1-10, default 3)
+- Mission-specific filtering options - `retrieve_documents(..., mission_filter=...)` matches the `mission` metadata; `None`, `""`, `"all"`, or `"all missions"` disables filtering, and display names such as `"Apollo 11"` map to stored values such as `apollo_11`
+- Backend discovery - any directory whose name starts with `CHROMA_DIR_PREFIX` (`"chroma"`) in the directory the app is launched from, so run `streamlit run chat.py` from the project root
+- Context length - each retrieved chunk is capped at `MAX_DOCUMENT_CHARS` (default `2000`) and labelled `[Source N] Mission | Source | Category` so answers can cite it
+- Similarity thresholds - not applied; the top `n_results` matches are always returned
+
+The collection is opened with the embedding function it was created with (rebuilt by ChromaDB from the collection's persisted config), so queries need `CHROMA_OPENAI_API_KEY` set; `chat.py` sets it from the API key you enter.
 
 ### **Evaluation System**
 - Metric selection and weighting
